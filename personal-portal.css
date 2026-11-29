@@ -1,0 +1,61 @@
+/* Personal accounts portal styling */
+.account-portal { --account-ink:#18233b; --account-muted:#69768d; --account-line:#e3e9f2; --account-blue:#315ee8; min-height:100vh; color:var(--account-ink); background:radial-gradient(ellipse at 85% 0%,rgba(196,211,255,.36),transparent 34%),#f4f6fb; }
+.account-portal .hub-header { min-height:78px; border-bottom-color:var(--account-line); }
+.account-portal .hub-brand { font-size:1rem; }
+.account-portal .hub-brand span { color:var(--account-muted); }
+.account-portal .hub-header > a:not(.hub-brand) { color:var(--account-muted); font-size:.8rem; font-weight:700; text-decoration:none; }
+.account-portal .hub-header > a:not(.hub-brand):hover { color:var(--account-blue); }
+.account-portal .hub-welcome { align-items:center; max-width:1100px; margin:0 auto; padding:56px 10px 32px; }
+.account-portal .hub-welcome h1 { max-width:760px; margin:12px 0; font-size:clamp(2.4rem,6vw,4.4rem); letter-spacing:-.075em; }
+.account-portal .hub-welcome p { max-width:610px; font-size:1rem; }
+.account-portal > .hub-tabs { position:sticky; top:0; z-index:5; max-width:1100px; margin:0 auto 18px; padding:6px; background:rgba(232,237,247,.88); border:1px solid rgba(221,228,240,.85); backdrop-filter:blur(14px); box-shadow:0 6px 20px rgba(34,52,95,.05); }
+.account-portal > .hub-tabs button { padding:11px 17px; font-size:.8rem; }
+.account-portal > .hub-tabs button.active { background:var(--account-blue); box-shadow:0 5px 13px rgba(49,94,232,.23); }
+.account-portal > .hub-card,.account-portal > .hub-columns { max-width:1100px; margin-right:auto; margin-left:auto; }
+.account-portal > .hub-card { padding:clamp(23px,4vw,36px); border-color:var(--account-line); border-radius:18px; box-shadow:0 16px 42px rgba(29,48,88,.055); }
+.account-portal > .hub-card h2,.account-portal > .hub-columns .hub-card h2 { font-size:clamp(1.35rem,3vw,1.8rem); letter-spacing:-.05em; }
+.account-portal .hub-login { max-width:480px; margin-top:22px; }
+.account-portal .hub-login .admin-subtabs { padding:5px; background:#f0f3f9; border:1px solid var(--account-line); }
+.account-portal .hub-login .admin-subtabs button { flex:1; padding:10px 12px; border-radius:8px; }
+.account-portal .hub-login .admin-subtabs button.active { color:#fff; background:var(--account-ink); }
+.account-portal .hub-form { gap:16px; }
+.account-portal .hub-form label,.account-portal .job-card label { color:#303d56; font-size:.8rem; font-weight:720; }
+.account-portal .hub-form input,.account-portal .hub-form textarea,.account-portal .job-card textarea { padding:12px 13px; color:var(--account-ink); background:#fbfcff; border:1px solid var(--account-line); border-radius:10px; transition:border-color .16s,box-shadow .16s; }
+.account-portal .hub-form input:focus,.account-portal .hub-form textarea:focus,.account-portal .job-card textarea:focus { border-color:#8ea8ff; box-shadow:0 0 0 4px rgba(49,94,232,.1); outline:0; }
+.account-portal .hub-button { min-height:44px; padding:12px 17px; border-radius:10px; box-shadow:0 6px 15px rgba(49,94,232,.16); transition:transform .16s,box-shadow .16s; }
+.account-portal .hub-button:hover { transform:translateY(-1px); box-shadow:0 9px 20px rgba(49,94,232,.22); }
+.account-portal .hub-login .hub-button { width:100%; }
+.account-portal .hub-alert { margin-top:16px; }
+.account-portal .hub-card > p { max-width:760px; color:var(--account-muted); line-height:1.8; }
+.account-portal .bonus-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; margin-top:23px; }
+.account-portal .bonus-grid a { min-height:128px; align-content:center; padding:20px; background:linear-gradient(145deg,#fff,#f8faff); border-color:var(--account-line); border-radius:13px; transition:transform .17s,border-color .17s,box-shadow .17s; }
+.account-portal .bonus-grid a:hover { transform:translateY(-3px); border-color:#a9bcff; box-shadow:0 12px 26px rgba(35,58,112,.08); }
+.account-portal .bonus-grid a span { font-size:.76rem; }
+.account-portal .hub-columns { grid-template-columns:minmax(0,1.15fr) minmax(270px,.75fr); gap:16px; }
+.account-portal .hub-columns .hub-card { border-color:var(--account-line); border-radius:17px; }
+.account-portal .job-card { padding:19px 0; }
+.account-portal .job-card h3 { margin:0 0 8px; font-size:1.08rem; letter-spacing:-.025em; }
+.account-portal .job-card > p { color:var(--account-muted); line-height:1.75; }
+.account-portal .job-card form { gap:12px; margin-top:15px; }
+.account-portal .application-row { align-items:flex-start; padding:15px 0; }
+.account-portal .application-row strong { font-size:.84rem; }
+.account-portal .application-row small { text-transform:capitalize; }
+.account-portal .hub-footer { max-width:1100px; margin:34px auto 0; padding:20px 0 28px; }
+.account-portal .hub-footer a:hover { color:var(--account-ink); }
+@media(max-width:760px) {
+  .account-portal .hub-welcome { padding:38px 0 24px; }
+  .account-portal .hub-columns { grid-template-columns:1fr; }
+}
+@media(max-width:560px) {
+  .account-portal { padding-right:15px; padding-left:15px; }
+  .account-portal .hub-header { gap:10px; flex-wrap:wrap; padding:14px 0; }
+  .account-portal .hub-brand { font-size:.86rem; }
+  .account-portal .hub-brand span { font-size:.52rem; }
+  .account-portal .hub-welcome { padding-top:30px; }
+  .account-portal .hub-welcome h1 { font-size:2.45rem; }
+  .account-portal > .hub-tabs { margin-right:-3px; margin-left:-3px; }
+  .account-portal > .hub-tabs button { padding:10px 12px; font-size:.74rem; }
+  .account-portal .bonus-grid { grid-template-columns:1fr; }
+  .account-portal .bonus-grid a { min-height:96px; }
+  .account-portal > .hub-card { padding:20px; }
+}
