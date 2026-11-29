@@ -1,231 +1,115 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, supabaseConfigured } from './supabaseClient.js'
 
-const STATUSES = [
-  { value: 'open', label: 'To do' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'done', label: 'Done' },
-]
-
-function formatDate(value) {
-  if (!value) return 'No due date'
-  return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, {
-    month: 'short', day: 'numeric', year: 'numeric',
-  })
-}
+const LANGUAGES = ['HTML','CSS','JavaScript','TypeScript','JSON','Markdown','Python','Java','C','C++','C#','Go','Rust','PHP','Ruby','Swift','Kotlin','Dart','SQL','Bash','PowerShell','R','Lua','Perl','Scala','Haskell','Elixir','Erlang','Clojure','F#','Objective-C','Assembly','GraphQL','YAML','XML','SCSS','Sass','Vue','Svelte','JSX','TSX','Dockerfile','Makefile']
+const initialCode = { HTML: '<main class="card">\n  <h1>Hello, H/P!</h1>\n  <p>Make something useful.</p>\n</main>', CSS: 'body { font-family: system-ui; padding: 2rem; }\n.card { color: #18233b; }', JavaScript: '// Try JavaScript in the preview console.\nconsole.log("Hello, H/P!")' }
+const statusOptions = [['open','To do'],['in_progress','In progress'],['done','Done']]
+const titleCase = (value) => value?.replaceAll('_',' ') || ''
 
 export default function EmployeeHub() {
-  const [session, setSession] = useState(null)
-  const [profile, setProfile] = useState(null)
-  const [profiles, setProfiles] = useState([])
-  const [tasks, setTasks] = useState([])
-  const [announcements, setAnnouncements] = useState([])
-  const [tab, setTab] = useState('overview')
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [taskForm, setTaskForm] = useState({ title: '', description: '', assigned_to: '', due_date: '', priority: 'normal' })
-  const [announcementForm, setAnnouncementForm] = useState({ title: '', body: '' })
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [session,setSession] = useState(null), [profile,setProfile] = useState(null)
+  const [profiles,setProfiles] = useState([]), [tasks,setTasks] = useState([]), [announcements,setAnnouncements] = useState([])
+  const [teams,setTeams] = useState([]), [messages,setMessages] = useState([]), [files,setFiles] = useState([]), [projects,setProjects] = useState([])
+  const [tab,setTab] = useState('overview'), [channel,setChannel] = useState('department'), [teamId,setTeamId] = useState('')
+  const [loading,setLoading] = useState(true), [busy,setBusy] = useState(false), [error,setError] = useState(''), [notice,setNotice] = useState('')
+  const [email,setEmail] = useState(''), [password,setPassword] = useState(''), [messageText,setMessageText] = useState('')
+  const [taskForm,setTaskForm] = useState({title:'',description:'',assigned_to:'',due_date:'',priority:'normal'})
+  const [announcementForm,setAnnouncementForm] = useState({title:'',body:''}), [teamName,setTeamName] = useState(''), [teamDescription,setTeamDescription] = useState('')
+  const [file,setFile] = useState(null), [fileScope,setFileScope] = useState('department'), [language,setLanguage] = useState('JavaScript'), [code,setCode] = useState(initialCode.JavaScript), [preview,setPreview] = useState(false)
+  const [projectName,setProjectName] = useState('Starter project'), [barcodeDraft,setBarcodeDraft] = useState({}), [jobTitle,setJobTitle] = useState(''), [jobBody,setJobBody] = useState('')
+  const [statusFilter,setStatusFilter] = useState('all'), [accountSearch,setAccountSearch] = useState('')
+  const chatEnd=useRef(null), codeTimer=useRef(null)
+  const isAdmin=profile?.role==='admin', canAccess=profile&&['employee','admin'].includes(profile.role)
+  const coworkers=useMemo(()=>profiles.filter(p=>p.department===profile?.department),[profiles,profile])
+  const visibleTasks=useMemo(()=>tasks.filter(t=>statusFilter==='all'||t.status===statusFilter),[tasks,statusFilter])
+  const selectedTeam=teams.find(t=>t.id===teamId)
+  const openCount=tasks.filter(t=>t.status!=='done').length, doneCount=tasks.filter(t=>t.status==='done').length
 
-  const isAdmin = profile?.role === 'admin'
-  const canAccess = profile && ['employee', 'admin'].includes(profile.role)
-  const teamProfiles = useMemo(() => profiles.filter((person) => person.department === profile?.department), [profiles, profile])
-  const visibleTasks = useMemo(() => tasks.filter((task) => statusFilter === 'all' || task.status === statusFilter), [tasks, statusFilter])
-  const openCount = tasks.filter((task) => task.status !== 'done').length
-  const doneCount = tasks.filter((task) => task.status === 'done').length
-
-  const loadWorkspace = useCallback(async (userId) => {
-    if (!supabase || !userId) return
-    setLoading(true)
-    setError('')
-
-    const { data: currentProfile, error: profileError } = await supabase
-      .from('profiles')
-      .select('id, username, role, department, created_at')
-      .eq('id', userId)
-      .single()
-
-    if (profileError) {
-      setError(`Could not load your profile: ${profileError.message}. Check that the database setup SQL has been run.`)
-      setLoading(false)
-      return
-    }
-
-    setProfile(currentProfile)
-    if (!['employee', 'admin'].includes(currentProfile.role)) {
-      setProfiles([])
-      setTasks([])
-      setAnnouncements([])
-      setLoading(false)
-      return
-    }
-
-    const [peopleResult, taskResult, announcementResult] = await Promise.all([
-      supabase.from('profiles').select('id, username, role, department').order('username'),
-      supabase.from('employee_tasks').select('id, title, description, status, priority, department, assigned_to, created_by, due_date, created_at').order('created_at', { ascending: false }),
-      supabase.from('announcements').select('id, title, body, department, created_at').order('created_at', { ascending: false }).limit(50),
+  const loadWorkspace=useCallback(async(userId)=>{
+    if(!supabase||!userId)return
+    setLoading(true);setError('')
+    const {data:me,error:profileError}=await supabase.from('profiles').select('id,username,role,department,rank,barcode,created_at').eq('id',userId).single()
+    if(profileError){setError(`Profile unavailable: ${profileError.message}. Check that supabase/schema.sql has been run.`);setLoading(false);return}
+    setProfile(me)
+    if(!['employee','admin'].includes(me.role)){setProfiles([]);setLoading(false);return}
+    const results=await Promise.all([
+      supabase.from('profiles').select('id,username,role,department,rank,barcode,created_at').order('username'),
+      supabase.from('employee_tasks').select('*').order('created_at',{ascending:false}),
+      supabase.from('announcements').select('*').order('created_at',{ascending:false}).limit(50),
+      supabase.from('work_teams').select('id,name,description,department,created_by').order('name'),
+      supabase.from('work_messages').select('*').order('created_at',{ascending:true}).limit(300),
+      supabase.from('workspace_files').select('*').order('created_at',{ascending:false}).limit(100),
+      supabase.from('code_projects').select('*').order('updated_at',{ascending:false}),
     ])
-
-    const firstError = peopleResult.error || taskResult.error || announcementResult.error
-    if (firstError) setError(`Some workspace data could not be loaded: ${firstError.message}`)
-    setProfiles(peopleResult.data || [])
-    setTasks(taskResult.data || [])
-    setAnnouncements(announcementResult.data || [])
+    const failure=results.find(r=>r.error)
+    if(failure)setError(`Workspace data issue: ${failure.error.message}. Run the latest database schema.`)
+    setProfiles(results[0].data||[]);setTasks(results[1].data||[]);setAnnouncements(results[2].data||[]);setTeams(results[3].data||[]);setMessages(results[4].data||[]);setFiles(results[5].data||[]);setProjects(results[6].data||[])
+    if(results[6].data?.length){const p=results[6].data[0];setProjectName(p.name);setLanguage(p.language||'JavaScript');setCode(p.code||'')}
     setLoading(false)
-  }, [])
+  },[])
 
-  useEffect(() => {
-    if (!supabase) { setLoading(false); return undefined }
-    let mounted = true
+  useEffect(()=>{
+    if(!supabase){setLoading(false);return undefined}
+    let alive=true
+    supabase.auth.getSession().then(({data})=>{if(!alive)return;setSession(data.session);if(data.session?.user)loadWorkspace(data.session.user.id);else setLoading(false)})
+    const {data:listener}=supabase.auth.onAuthStateChange((_event,next)=>{if(!alive)return;setSession(next);setProfile(null);if(next?.user)loadWorkspace(next.user.id);else{setProfiles([]);setTasks([]);setAnnouncements([]);setTeams([]);setMessages([]);setLoading(false)}})
+    return()=>{alive=false;listener.subscription.unsubscribe();clearTimeout(codeTimer.current)}
+  },[loadWorkspace])
+  useEffect(()=>{chatEnd.current?.scrollIntoView({behavior:'smooth'})},[messages,channel,teamId])
+  useEffect(()=>{if(!session?.user||!canAccess)return undefined;const timer=setInterval(()=>loadWorkspace(session.user.id),20000);return()=>clearInterval(timer)},[session,canAccess,loadWorkspace])
 
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
-      if (!mounted) return
-      if (sessionError) setError(sessionError.message)
-      setSession(data.session)
-      if (data.session?.user) loadWorkspace(data.session.user.id)
-      else setLoading(false)
-    })
+  const chatMessages=messages.filter(m=>channel==='department'?m.scope==='department'&&m.department===profile?.department:channel==='everyone'?m.scope==='everyone':channel==='team'?m.scope==='team'&&m.team_id===teamId: m.scope==='direct'&&(m.sender_id===session?.user?.id&&m.recipient_id===teamId||m.sender_id===teamId&&m.recipient_id===session?.user?.id))
+  async function signIn(e){e.preventDefault();setBusy(true);setError('');const {error:e1}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(e1)setError(e1.message);else setPassword('');setBusy(false)}
+  async function resetPassword(){if(!email.trim()){setError('Enter your email first.');return}const {error:e1}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.href});setError(e1?e1.message:'If the account exists, password reset instructions have been sent.')}
+  async function signOut(){await supabase.auth.signOut()}
+  async function refresh(){if(session?.user)await loadWorkspace(session.user.id)}
+  async function createTask(e){e.preventDefault();setBusy(true);const {error:e1}=await supabase.from('employee_tasks').insert({title:taskForm.title.trim(),description:taskForm.description.trim(),department:profile.department,assigned_to:taskForm.assigned_to||null,due_date:taskForm.due_date||null,priority:taskForm.priority,created_by:session.user.id});if(e1)setError(e1.message);else{setTaskForm({title:'',description:'',assigned_to:'',due_date:'',priority:'normal'});await refresh()}setBusy(false)}
+  async function changeTask(task,status){setBusy(true);const {error:e1}=await supabase.from('employee_tasks').update({status}).eq('id',task.id);if(e1)setError(e1.message);else await refresh();setBusy(false)}
+  async function publishAnnouncement(e){e.preventDefault();const {error:e1}=await supabase.from('announcements').insert({title:announcementForm.title.trim(),body:announcementForm.body.trim(),department:profile.department||null,created_by:session.user.id});if(e1)setError(e1.message);else{setAnnouncementForm({title:'',body:''});await refresh()}}
+  async function createTeam(e){e.preventDefault();const {data,error:e1}=await supabase.rpc('create_workspace_team',{p_name:teamName.trim(),p_description:teamDescription.trim()});if(e1)setError(e1.message);else{setTeamName('');setTeamDescription('');await refresh();if(data)setTeamId(data)}}
+  async function sendMessage(e){e.preventDefault();if(!messageText.trim())return;const payload={sender_id:session.user.id,body:messageText.trim(),scope:channel==='direct'?'direct':channel,department:channel==='department'?profile.department:null,team_id:channel==='team'?teamId||null:null,recipient_id:channel==='direct'?teamId:null};const {error:e1}=await supabase.from('work_messages').insert(payload);if(e1)setError(e1.message);else{setMessageText('');await refresh()}}
+  async function uploadFile(e){e.preventDefault();if(!file)return;setBusy(true);const safeName=file.name.replace(/[^\w.\-]/g,'_');const path=`${session.user.id}/${crypto.randomUUID()}-${safeName}`;const {error:uploadError}=await supabase.storage.from('workspace-files').upload(path,file,{upsert:false});if(uploadError){setError(uploadError.message);setBusy(false);return}const {error:e1}=await supabase.from('workspace_files').insert({storage_path:path,file_name:file.name,mime_type:file.type||'application/octet-stream',size_bytes:file.size,uploaded_by:session.user.id,scope:fileScope,department:fileScope==='department'?profile.department:null,team_id:fileScope==='team'?teamId||null:null});if(e1)setError(`File uploaded but could not be shared: ${e1.message}`);else{setFile(null);await refresh()}setBusy(false)}
+  async function downloadFile(item){const {data,error:e1}=await supabase.storage.from('workspace-files').createSignedUrl(item.storage_path,60);if(e1)setError(e1.message);else window.open(data.signedUrl,'_blank','noopener,noreferrer')}
+  async function saveCodeNow(){if(!session?.user)return;const project=projects.find(p=>p.name===projectName);const data={name:projectName.trim()||'Untitled project',language,code,department:profile.department,owner_id:session.user.id};const query=project?supabase.from('code_projects').update(data).eq('id',project.id):supabase.from('code_projects').insert(data);const {error:e1}=await query;if(e1)setError(`Could not save project: ${e1.message}`);else await refresh()}
+  function updateCode(value){setCode(value);clearTimeout(codeTimer.current);codeTimer.current=setTimeout(saveCodeNow,900)}
+  async function changeBarcode(person,value){setBarcodeDraft({...barcodeDraft,[person.id]:value});const {error:e1}=await supabase.rpc('admin_update_member',{p_profile_id:person.id,p_rank:person.rank||1,p_barcode:value,p_department:null,p_role:null});if(e1)setError(`Barcode update failed: ${e1.message}`);else await refresh()}
+  async function postJob(e){e.preventDefault();const {error:e1}=await supabase.from('job_openings').insert({title:jobTitle.trim(),description:jobBody.trim(),created_by:session.user.id,active:true});if(e1)setError(e1.message);else{setJobTitle('');setJobBody('');await refresh()}}
+  async function reviewApplication(id,status){const {error:e1}=await supabase.rpc('review_job_application',{p_application_id:id,p_status:status});if(e1)setError(e1.message);else await refresh()}
+  async function removeMember(id){if(!window.confirm('Remove this profile from the workspace? The Auth login must be disabled separately in Supabase.'))return;const {error:e1}=await supabase.rpc('admin_remove_profile',{p_profile_id:id});if(e1)setError(e1.message);else await refresh()}
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!mounted) return
-      setSession(nextSession)
-      setProfile(null)
-      if (nextSession?.user) loadWorkspace(nextSession.user.id)
-      else { setProfiles([]); setTasks([]); setAnnouncements([]); setLoading(false) }
-    })
+  if(!supabaseConfigured)return <main className="hub-page"><section className="hub-card"><h1>Workspace setup required</h1><p>Set Supabase URL and publishable key as environment variables.</p><a href="index.html">Back to H/P</a></section></main>
+  if(!session)return <main className="hub-page"><header className="hub-header"><a className="hub-brand" href="index.html">H/P Incorporated <span>TEAM WORKSPACE</span></a><span className="hub-secure">Private employee access</span></header><section className="hub-login hub-card"><div className="hub-kicker">H/P TEAM</div><h1>Your work, connected.</h1><p>Sign in with an employee account provisioned by an H/P administrator.</p><form className="hub-form" onSubmit={signIn}><label>Email<input type="email" required autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><button className="hub-button" disabled={busy}>{busy?'Signing in…':'Sign in'}</button><button type="button" className="hub-text-button" onClick={resetPassword}>Forgot password?</button></form>{error&&<p className="hub-alert">{error}</p>}<a className="hub-back" href="index.html">← Main website</a></section></main>
+  if(loading)return <main className="hub-page"><section className="hub-card">Loading workspace…</section></main>
+  if(!canAccess)return <main className="hub-page"><header className="hub-header"><a className="hub-brand" href="index.html">H/P Incorporated <span>TEAM WORKSPACE</span></a><button className="hub-quiet-button" onClick={signOut}>Sign out</button></header><section className="hub-card hub-denied"><div className="hub-kicker">PERSONAL ACCOUNT</div><h1>Employee workspace access is not enabled</h1><p>Personal accounts are kept separate from employee records. Visit the Accounts portal to explore roles or submit a job application.</p><a className="hub-button" href="accounts.html">Open accounts and careers</a></section></main>
 
-    return () => { mounted = false; authListener.subscription.unsubscribe() }
-  }, [loadWorkspace])
-
-  async function signIn(event) {
-    event.preventDefault()
-    setBusy(true)
-    setError('')
-    const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
-    if (signInError) setError(`Sign-in failed: ${signInError.message}`)
-    else setPassword('')
-    setBusy(false)
-  }
-
-  async function resetPassword() {
-    if (!email.trim()) { setError('Enter your email address first, then choose reset password.'); return }
-    setBusy(true)
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.href })
-    setError(resetError ? `Password reset failed: ${resetError.message}` : 'If that email belongs to an account, password reset instructions have been sent.')
-    setBusy(false)
-  }
-
-  async function signOut() {
-    const { error: signOutError } = await supabase.auth.signOut()
-    if (signOutError) setError(signOutError.message)
-  }
-
-  async function createTask(event) {
-    event.preventDefault()
-    if (!session?.user || !profile) return
-    setBusy(true)
-    setError('')
-    const payload = {
-      title: taskForm.title.trim(),
-      description: taskForm.description.trim(),
-      department: profile.department,
-      assigned_to: taskForm.assigned_to || null,
-      due_date: taskForm.due_date || null,
-      priority: taskForm.priority,
-      created_by: session.user.id,
-    }
-    const { error: insertError } = await supabase.from('employee_tasks').insert(payload)
-    if (insertError) setError(`Task could not be added: ${insertError.message}`)
-    else {
-      setTaskForm({ title: '', description: '', assigned_to: '', due_date: '', priority: 'normal' })
-      await loadWorkspace(session.user.id)
-      setTab('tasks')
-    }
-    setBusy(false)
-  }
-
-  async function updateTaskStatus(task, status) {
-    if (!session?.user) return
-    setBusy(true)
-    const { error: updateError } = await supabase.from('employee_tasks').update({ status }).eq('id', task.id)
-    if (updateError) setError(`Task status could not be updated: ${updateError.message}`)
-    else await loadWorkspace(session.user.id)
-    setBusy(false)
-  }
-
-  async function publishAnnouncement(event) {
-    event.preventDefault()
-    if (!session?.user) return
-    setBusy(true)
-    const { error: insertError } = await supabase.from('announcements').insert({
-      title: announcementForm.title.trim(),
-      body: announcementForm.body.trim(),
-      department: profile.department || null,
-      created_by: session.user.id,
-    })
-    if (insertError) setError(`Announcement could not be published: ${insertError.message}`)
-    else {
-      setAnnouncementForm({ title: '', body: '' })
-      await loadWorkspace(session.user.id)
-    }
-    setBusy(false)
-  }
-
-  if (!supabaseConfigured) return <main className="hub-page"><section className="hub-card"><h1>Workspace setup required</h1><p>Add the Supabase URL and publishable key as deployment environment variables, then rebuild the site.</p><a className="hub-link" href="index.html">Back to H/P Incorporated</a></section></main>
-
-  if (!session) return (
-    <main className="hub-page">
-      <header className="hub-header"><a className="hub-brand" href="index.html">H/P Incorporated <span>TEAM WORKSPACE</span></a><span className="hub-secure">Supabase secured sign-in</span></header>
-      <section className="hub-login hub-card">
-        <div className="hub-kicker">EMPLOYEE ACCESS</div><h1>Your team, in sync.</h1>
-        <p>Sign in with the employee account provisioned for your team. Public sign-up is disabled.</p>
-        <form className="hub-form" onSubmit={signIn}>
-          <label>Email<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-          <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          <button className="hub-button" disabled={busy}>{busy ? 'Signing in…' : 'Sign in to workspace'}</button>
-          <button className="hub-text-button" type="button" onClick={resetPassword}>Forgot password?</button>
-        </form>
-        {error && <p className="hub-alert" role="status">{error}</p>}
-        <a className="hub-back" href="index.html">← Back to the main website</a>
-      </section>
-      <p className="hub-footnote">Employee access is managed by H/P administrators.</p>
-    </main>
-  )
-
-  if (loading) return <main className="hub-page"><section className="hub-card">Loading your workspace…</section></main>
-
-  if (!canAccess) return (
-    <main className="hub-page"><header className="hub-header"><a className="hub-brand" href="index.html">H/P Incorporated <span>TEAM WORKSPACE</span></a><button className="hub-quiet-button" onClick={signOut}>Sign out</button></header>
-      <section className="hub-card hub-denied"><div className="hub-kicker">ACCOUNT ACCESS</div><h1>Employee access isn’t enabled</h1><p>Your account is signed in, but it does not have an employee or administrator role. Ask an H/P administrator to provision your access.</p>{error && <p className="hub-alert">{error}</p>}</section>
-    </main>
-  )
-
-  return (
-    <main className="hub-page hub-dashboard">
-      <header className="hub-header"><a className="hub-brand" href="index.html">H/P Incorporated <span>TEAM WORKSPACE</span></a><div className="hub-user"><span className="hub-avatar">{profile.username?.slice(0, 1).toUpperCase()}</span><span><strong>{profile.username}</strong><small>{isAdmin ? 'Administrator' : profile.department}</small></span><button className="hub-quiet-button" onClick={signOut}>Sign out</button></div></header>
-      <section className="hub-welcome"><div><div className="hub-kicker">{profile.department || 'H/P ADMINISTRATION'}</div><h1>Good to see you, {profile.username}.</h1><p>Your team workspace, tasks and updates in one place.</p></div><button className="hub-refresh" disabled={loading} onClick={() => loadWorkspace(session.user.id)}>↻ Refresh</button></section>
-      {error && <p className="hub-alert" role="status">{error}</p>}
-      <section className="hub-stats" aria-label="Team task summary"><article><span>Open tasks</span><strong>{openCount}</strong><small>Work still moving</small></article><article><span>Completed</span><strong>{doneCount}</strong><small>Nice progress</small></article><article><span>Team members</span><strong>{teamProfiles.length}</strong><small>{profile.department || 'All workspace teams'}</small></article><article><span>Updates</span><strong>{announcements.length}</strong><small>Recent announcements</small></article></section>
-      <nav className="hub-tabs" aria-label="Workspace sections">{[['overview','Overview'],['tasks','Tasks'],['team','Team'],['announcements','Announcements']].map(([value,label]) => <button key={value} className={tab === value ? 'active' : ''} onClick={() => setTab(value)}>{label}</button>)}</nav>
-
-      {tab === 'overview' && <div className="hub-columns"><section className="hub-card"><div className="hub-section-head"><div><div className="hub-kicker">YOUR NEXT STEPS</div><h2>Tasks to move forward</h2></div><button className="hub-inline-button" onClick={() => setTab('tasks')}>View all →</button></div>{tasks.filter((task) => task.status !== 'done').slice(0,5).map((task) => <TaskRow key={task.id} task={task} profiles={profiles} onStatus={updateTaskStatus} busy={busy} />)}{openCount === 0 && <p className="hub-empty">You’re all caught up. Enjoy the breathing room.</p>}</section><section className="hub-card"><div className="hub-kicker">LATEST FROM THE TEAM</div><h2>Announcements</h2>{announcements.slice(0,4).map((item) => <article className="hub-announcement-mini" key={item.id}><strong>{item.title}</strong><p>{item.body}</p><small>{item.department || 'All teams'} · {new Date(item.created_at).toLocaleDateString()}</small></article>)}{announcements.length === 0 && <p className="hub-empty">No announcements yet.</p>}</section></div>}
-
-      {tab === 'tasks' && <div className="hub-columns hub-tasks-view"><section className="hub-card"><div className="hub-kicker">TEAM PLANNING</div><h2>Create a task</h2><form className="hub-form" onSubmit={createTask}><label>Task title<input required maxLength="140" value={taskForm.title} onChange={(event) => setTaskForm({ ...taskForm, title: event.target.value })} placeholder="What needs to get done?" /></label><label>Details<textarea rows="3" maxLength="2000" value={taskForm.description} onChange={(event) => setTaskForm({ ...taskForm, description: event.target.value })} placeholder="Add context, links or acceptance notes" /></label><div className="hub-form-row"><label>Assign to<select value={taskForm.assigned_to} onChange={(event) => setTaskForm({ ...taskForm, assigned_to: event.target.value })}><option value="">Unassigned</option>{teamProfiles.map((person) => <option key={person.id} value={person.id}>{person.username}</option>)}</select></label><label>Due date<input type="date" value={taskForm.due_date} onChange={(event) => setTaskForm({ ...taskForm, due_date: event.target.value })} /></label></div><label>Priority<select value={taskForm.priority} onChange={(event) => setTaskForm({ ...taskForm, priority: event.target.value })}><option value="normal">Normal</option><option value="high">High</option><option value="urgent">Urgent</option></select></label><button className="hub-button" disabled={busy}>＋ Add task</button></form></section><section className="hub-card"><div className="hub-section-head"><div><div className="hub-kicker">SHARED WORK</div><h2>Task board</h2></div><select className="hub-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All tasks</option>{STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></div>{visibleTasks.map((task) => <TaskRow key={task.id} task={task} profiles={profiles} onStatus={updateTaskStatus} busy={busy} />)}{visibleTasks.length === 0 && <p className="hub-empty">No tasks match this view.</p>}</section></div>}
-
-      {tab === 'team' && <section className="hub-card"><div className="hub-kicker">PEOPLE & DEPARTMENTS</div><h2>Your team</h2><div className="hub-team-grid">{teamProfiles.map((person) => <article className="hub-person" key={person.id}><span className="hub-avatar hub-person-avatar">{person.username?.slice(0,1).toUpperCase()}</span><div><strong>{person.username}</strong><span>{person.role === 'admin' ? 'Administrator' : 'Team member'}</span><small>{person.department || 'No department'}</small></div>{person.id === profile.id && <em>You</em>}</article>)}</div>{teamProfiles.length === 0 && <p className="hub-empty">No profiles are assigned to this department yet.</p>}</section>}
-
-      {tab === 'announcements' && <div className="hub-columns"><section className="hub-card"><div className="hub-kicker">TEAM UPDATES</div><h2>Announcements</h2>{announcements.map((item) => <article className="hub-announcement" key={item.id}><div className="hub-announcement-meta">{item.department || 'All teams'} <span>·</span> {new Date(item.created_at).toLocaleString()}</div><h3>{item.title}</h3><p>{item.body}</p></article>)}{announcements.length === 0 && <p className="hub-empty">There are no announcements yet.</p>}</section>{isAdmin && <section className="hub-card"><div className="hub-kicker">ADMINISTRATION</div><h2>Post an update</h2><form className="hub-form" onSubmit={publishAnnouncement}><label>Title<input required maxLength="140" value={announcementForm.title} onChange={(event) => setAnnouncementForm({ ...announcementForm, title: event.target.value })} /></label><label>Announcement<textarea required rows="6" maxLength="4000" value={announcementForm.body} onChange={(event) => setAnnouncementForm({ ...announcementForm, body: event.target.value })} /></label><button className="hub-button" disabled={busy}>Publish announcement</button></form><p className="hub-helper">Only administrators can publish team updates. RLS enforces this in the database.</p></section>}</div>}
-      <footer className="hub-footer"><span>H/P Incorporated · Team workspace</span><a href="index.html">Return to main site</a></footer>
-    </main>
-  )
+  return <main className="hub-page hub-dashboard">
+    <header className="hub-header"><a className="hub-brand" href="index.html">H/P Incorporated <span>TEAM WORKSPACE</span></a><div className="hub-user"><span className="hub-avatar">{profile.username?.[0]?.toUpperCase()}</span><span><strong>{profile.username}</strong><small>{isAdmin?'Administrator':profile.department} · Rank {profile.rank||1}</small></span><button className="hub-quiet-button" onClick={signOut}>Sign out</button></div></header>
+    <section className="hub-welcome"><div><div className="hub-kicker">{profile.department||'H/P OPERATIONS'}</div><h1>Welcome back, {profile.username}.</h1><p>People, projects, communication and work in one team space.</p></div><div className="rank-card"><Barcode value={profile.barcode||`HP-${profile.rank||1}-${profile.username}`} /><strong>RANK {profile.rank||1}</strong></div><button className="hub-refresh" onClick={refresh}>↻ Refresh</button></section>
+    {error&&<p className="hub-alert" role="status">{error}</p>}{notice&&<p className="hub-notice" role="status">{notice}</p>}
+    <section className="hub-stats"><article><span>Open tasks</span><strong>{openCount}</strong><small>Work in progress</small></article><article><span>Completed</span><strong>{doneCount}</strong><small>Team progress</small></article><article><span>Team members</span><strong>{coworkers.length}</strong><small>{profile.department||'All departments'}</small></article><article><span>Teams</span><strong>{teams.length}</strong><small>Shared spaces</small></article></section>
+    <nav className="hub-tabs" aria-label="Employee tools">{[['overview','Overview'],['messages','Messages'],['tasks','Tasks'],['teams','Teams'],['code','Code engine'],['files','Files'],['announcements','Updates'],...(isAdmin?[['admin','Admin']]:[])].map(([value,label])=><button key={value} className={tab===value?'active':''} onClick={()=>setTab(value)}>{label}</button>)}</nav>
+    {tab==='overview'&&<div className="hub-columns"><section className="hub-card"><div className="hub-kicker">UP NEXT</div><h2>Team tasks</h2>{tasks.filter(t=>t.status!=='done').slice(0,5).map(t=><TaskRow key={t.id} task={t} profiles={profiles} onStatus={changeTask} busy={busy}/>)}{!openCount&&<p className="hub-empty">You’re all caught up.</p>}</section><section className="hub-card"><div className="hub-kicker">COMPANY PULSE</div><h2>Latest updates</h2>{announcements.slice(0,4).map(a=><article className="hub-announcement-mini" key={a.id}><strong>{a.title}</strong><p>{a.body}</p><small>{a.department||'Everyone'} · {new Date(a.created_at).toLocaleDateString()}</small></article>)}{!announcements.length&&<p className="hub-empty">No updates posted yet.</p>}<a className="hub-inline-button" href="about.html">About H/P Incorporated →</a></section></div>}
+    {tab==='messages'&&<section className="hub-card"><div className="hub-section-head"><div><div className="hub-kicker">TEAM COMMUNICATION</div><h2>Messages</h2></div><button className="hub-refresh" onClick={refresh}>Refresh</button></div><div className="chat-layout"><aside className="channel-list"><button className={channel==='everyone'?'current':''} onClick={()=>setChannel('everyone')}>◉ Everyone</button><button className={channel==='department'?'current':''} onClick={()=>setChannel('department')}>▦ {profile.department||'Department'}</button>{teams.map(t=><button className={channel==='team'&&teamId===t.id?'current':''} key={t.id} onClick={()=>{setChannel('team');setTeamId(t.id)}}>◇ {t.name}</button>)}<label>Direct message<select value={channel==='direct'?teamId:''} onChange={e=>{setChannel('direct');setTeamId(e.target.value)}}><option value="">Choose colleague</option>{profiles.filter(p=>p.id!==session.user.id&&p.role!=='member').map(p=><option key={p.id} value={p.id}>{p.username}</option>)}</select></label></aside><div className="chat-main"><div className="chat-log" aria-live="polite">{chatMessages.map(m=><article className={`chat-message ${m.sender_id===session.user.id?'mine':''}`} key={m.id}><strong>{profiles.find(p=>p.id===m.sender_id)?.username||'Team member'}</strong><time>{new Date(m.created_at).toLocaleString()}</time><p>{m.body}</p></article>)}{!chatMessages.length&&<p className="hub-empty">Start the conversation. Messages refresh automatically.</p>}<div ref={chatEnd}/></div><form className="chat-send" onSubmit={sendMessage}><textarea rows="2" maxLength="4000" placeholder="Write a team message…" value={messageText} onChange={e=>setMessageText(e.target.value)}/><button className="hub-button">Send</button></form></div></div></section>}
+    {tab==='tasks'&&<div className="hub-columns hub-tasks-view"><section className="hub-card"><div className="hub-kicker">WORK TRACKING</div><h2>Create a task</h2><form className="hub-form" onSubmit={createTask}><label>Title<input required maxLength="140" value={taskForm.title} onChange={e=>setTaskForm({...taskForm,title:e.target.value})}/></label><label>Details<textarea rows="3" maxLength="2000" value={taskForm.description} onChange={e=>setTaskForm({...taskForm,description:e.target.value})}/></label><label>Assign to<select value={taskForm.assigned_to} onChange={e=>setTaskForm({...taskForm,assigned_to:e.target.value})}><option value="">Unassigned</option>{coworkers.map(p=><option key={p.id} value={p.id}>{p.username}</option>)}</select></label><div className="hub-form-row"><label>Due date<input type="date" value={taskForm.due_date} onChange={e=>setTaskForm({...taskForm,due_date:e.target.value})}/></label><label>Priority<select value={taskForm.priority} onChange={e=>setTaskForm({...taskForm,priority:e.target.value})}><option>normal</option><option>high</option><option>urgent</option></select></label></div><button className="hub-button" disabled={busy}>＋ Add task</button></form></section><section className="hub-card"><div className="hub-section-head"><div className="hub-kicker">TEAM BOARD</div><select className="hub-filter" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">All tasks</option>{statusOptions.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div><h2>Tasks</h2>{visibleTasks.map(t=><TaskRow key={t.id} task={t} profiles={profiles} onStatus={changeTask} busy={busy}/>)}{!visibleTasks.length&&<p className="hub-empty">No tasks match.</p>}</section></div>}
+    {tab==='teams'&&<div className="hub-columns"><section className="hub-card"><div className="hub-kicker">SHARED SPACES</div><h2>Your teams</h2>{teams.map(t=><button key={t.id} className="team-tile" onClick={()=>{setTeamId(t.id);setChannel('team');setTab('messages')}}><strong>{t.name}</strong><span>{t.description||t.department||'Team workspace'}</span><small>{t.department||'Cross-team'}</small></button>)}{!teams.length&&<p className="hub-empty">No teams created yet.</p>}</section><section className="hub-card"><div className="hub-kicker">START A COLLABORATION SPACE</div><h2>Create a team</h2><form className="hub-form" onSubmit={createTeam}><label>Team name<input required maxLength="80" value={teamName} onChange={e=>setTeamName(e.target.value)}/></label><label>Purpose<textarea rows="3" maxLength="500" value={teamDescription} onChange={e=>setTeamDescription(e.target.value)}/></label><button className="hub-button">Create team</button></form><p className="hub-helper">Team members can share messages, files and code. Team creation is recorded in the database.</p></section></div>}
+    {tab==='code'&&<section className="hub-card code-panel"><div className="hub-section-head"><div><div className="hub-kicker">BROWSER CODE STUDIO</div><h2>Team code engine</h2></div><span className="live-pill">Autosaves</span></div><p className="hub-helper">Choose from common web, app and systems languages. Preview is sandboxed and runs HTML/CSS/JavaScript only; other languages are saved for editing, not compiled here.</p><div className="code-toolbar"><label>Project<input value={projectName} maxLength="100" onChange={e=>setProjectName(e.target.value)}/></label><label>Language<select value={language} onChange={e=>{setLanguage(e.target.value);setCode(initialCode[e.target.value]||`// ${e.target.value} starter file\n`)}}>{LANGUAGES.map(l=><option key={l}>{l}</option>)}</select></label><button className="hub-button" onClick={saveCodeNow}>Save project</button><button className="hub-quiet-button" onClick={()=>setPreview(!preview)}>{preview?'Close preview':'▶ Preview'}</button></div><textarea className="editor-area" spellCheck="false" aria-label={`${language} code editor`} value={code} onChange={e=>updateCode(e.target.value)}/>{preview&&<iframe className="code-preview" title="Sandboxed project preview" sandbox="allow-scripts" srcDoc={language==='HTML'?code:`<style>${language==='CSS'?code:''}</style><script>${language==='JavaScript'?code.replaceAll('</script>','<\\/script>'):''}</script>`}/>}<div className="code-footer"><span>{LANGUAGES.length} language modes · Stored in your department workspace</span><button className="hub-inline-button" onClick={refresh}>Load shared projects</button></div><div className="project-list">{projects.map(p=><button key={p.id} onClick={()=>{setProjectName(p.name);setLanguage(p.language);setCode(p.code)}}>{p.name}<small>{p.language} · {p.department||'Shared'}</small></button>)}</div></section>}
+    {tab==='files'&&<div className="hub-columns"><section className="hub-card"><div className="hub-kicker">SHARE RESOURCES</div><h2>Send a file to a team</h2><form className="hub-form" onSubmit={uploadFile}><label>Choose file<input type="file" required onChange={e=>setFile(e.target.files?.[0]||null)}/></label><label>Share with<select value={fileScope} onChange={e=>setFileScope(e.target.value)}><option value="department">My department</option><option value="everyone">All employees</option><option value="team">Selected team</option></select></label>{fileScope==='team'&&<label>Team<select value={teamId} onChange={e=>setTeamId(e.target.value)} required><option value="">Choose team</option>{teams.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}<button className="hub-button" disabled={busy||!file}>Upload and share</button><small className="hub-helper">Private employee storage. Maximum 20 MB per file.</small></form></section><section className="hub-card"><div className="hub-kicker">SHARED FILES</div><h2>Team resources</h2>{files.map(f=><article className="file-row" key={f.id}><span className="file-icon">↧</span><span><strong>{f.file_name}</strong><small>{(f.size_bytes/1024).toFixed(0)} KB · {f.scope} · {new Date(f.created_at).toLocaleDateString()}</small></span><button className="hub-inline-button" onClick={()=>downloadFile(f)}>Download</button></article>)}{!files.length&&<p className="hub-empty">No shared files yet.</p>}</section></div>}
+    {tab==='announcements'&&<div className="hub-columns"><section className="hub-card"><div className="hub-kicker">COMPANY UPDATES</div><h2>Announcements</h2>{announcements.map(a=><article className="hub-announcement" key={a.id}><small>{a.department||'Everyone'} · {new Date(a.created_at).toLocaleString()}</small><h3>{a.title}</h3><p>{a.body}</p></article>)}</section>{isAdmin&&<section className="hub-card"><div className="hub-kicker">ADMIN</div><h2>Publish an update</h2><form className="hub-form" onSubmit={publishAnnouncement}><label>Title<input required value={announcementForm.title} onChange={e=>setAnnouncementForm({...announcementForm,title:e.target.value})}/></label><label>Message<textarea rows="5" required value={announcementForm.body} onChange={e=>setAnnouncementForm({...announcementForm,body:e.target.value})}/></label><button className="hub-button">Publish</button></form></section>}</div>}
+    {tab==='admin'&&isAdmin&&<AdminPanel profiles={profiles} session={session} barcodeDraft={barcodeDraft} setBarcodeDraft={setBarcodeDraft} changeBarcode={changeBarcode} removeMember={removeMember} accountSearch={accountSearch} setAccountSearch={setAccountSearch} jobTitle={jobTitle} setJobTitle={setJobTitle} jobBody={jobBody} setJobBody={setJobBody} postJob={postJob} reviewApplication={reviewApplication} refresh={refresh}/>}
+    <footer className="hub-footer"><span>H/P Incorporated · Private team workspace</span><a href="about.html">About H/P</a><a href="accounts.html">Personal accounts & careers</a><a href="index.html">Main site</a></footer>
+  </main>
 }
 
-function TaskRow({ task, profiles, onStatus, busy }) {
-  const assignee = profiles.find((person) => person.id === task.assigned_to)
-  const statusLabel = STATUSES.find((status) => status.value === task.status)?.label || task.status
-  return <article className={`hub-task priority-${task.priority || 'normal'}`}><div className="hub-task-main"><div className="hub-task-title"><strong>{task.title}</strong><span className={`hub-priority ${task.priority || 'normal'}`}>{task.priority || 'normal'}</span></div>{task.description && <p>{task.description}</p>}<small>{assignee ? `Assigned to ${assignee.username}` : 'Unassigned'} · Due {formatDate(task.due_date)}</small></div><label className="hub-status-label"><span className="sr-only">Task status</span><select aria-label={`Status for ${task.title}`} disabled={busy} value={task.status} onChange={(event) => onStatus(task, event.target.value)}>{STATUSES.map((status) => <option key={status.value} value={status.value}>{status.label}</option>)}</select></label><span className={`hub-status-dot ${task.status}`} title={statusLabel} />
-  </article>
+function Barcode({value}){const normalized=String(value||'HP').split('').map((c,i)=>(c.charCodeAt(0)*(i+3))%5+1);return <span className="barcode" aria-label={`Barcode ${value}`} title={value}>{normalized.map((w,i)=><i key={i} style={{width:`${w}px`}}/>)}</span>}
+function TaskRow({task,profiles,onStatus,busy}){const assignee=profiles.find(p=>p.id===task.assigned_to);return <article className="hub-task"><div className="hub-task-main"><div className="hub-task-title"><strong>{task.title}</strong><span className={`hub-priority ${task.priority||'normal'}`}>{task.priority||'normal'}</span></div>{task.description&&<p>{task.description}</p>}<small>{assignee?`Assigned to ${assignee.username}`:'Unassigned'} · Due {task.due_date||'No due date'}</small></div><label className="hub-status-label"><span className="sr-only">Task status</span><select disabled={busy} value={task.status} onChange={e=>onStatus(task,e.target.value)}>{statusOptions.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label></article>}
+function AdminPanel({profiles,session,barcodeDraft,setBarcodeDraft,changeBarcode,removeMember,accountSearch,setAccountSearch,jobTitle,setJobTitle,jobBody,setJobBody,postJob,reviewApplication,refresh}){
+ const [view,setView]=useState('employees'),[jobs,setJobs]=useState([]),[applications,setApplications]=useState([]),[personal,setPersonal]=useState([]),[err,setErr]=useState('')
+ useEffect(()=>{async function load(){const [j,a,p]=await Promise.all([supabase.from('job_openings').select('*').order('created_at',{ascending:false}),supabase.from('job_applications').select('*,job_openings(title),profiles(username,department)').order('created_at',{ascending:false}),supabase.from('profiles').select('id,username,role,department,rank,barcode,created_at').eq('role','member').order('created_at',{ascending:false})]);setJobs(j.data||[]);setApplications(a.data||[]);setPersonal(p.data||[]);setErr(j.error?.message||a.error?.message||p.error?.message||'')}}load()},[profiles])
+ const list=view==='personal'?personal:profiles.filter(p=>p.role!=='member')
+ return <div className="hub-card"><div className="hub-kicker">ADMINISTRATION</div><h2>Workspace controls</h2><nav className="admin-subtabs">{[['employees','Employee accounts'],['personal','Personal accounts'],['jobs','Job postings'],['applications','Applications']].map(([v,l])=><button className={view===v?'active':''} key={v} onClick={()=>setView(v)}>{l}</button>)}</nav>{err&&<p className="hub-alert">{err}</p>}
+ {view==='employees'&&<><label className="admin-search">Search employee accounts<input value={accountSearch} onChange={e=>setAccountSearch(e.target.value)} placeholder="Name, role, department"/></label>{list.filter(p=>`${p.username} ${p.role} ${p.department}`.toLowerCase().includes(accountSearch.toLowerCase())).map(p=><article className="admin-person" key={p.id}><div><strong>{p.username}</strong><small>{p.role} · {p.department||'No department'} · Rank {p.rank||1}</small></div><Barcode value={barcodeDraft[p.id]??p.barcode??`HP-${p.rank||1}`}/><label className="barcode-edit">Barcode value<input value={barcodeDraft[p.id]??p.barcode??''} onChange={e=>setBarcodeDraft({...barcodeDraft,[p.id]:e.target.value})} onBlur={e=>changeBarcode(p,e.target.value)}/></label><button className="hub-quiet-button" onClick={()=>removeMember(p.id)}>Remove profile</button></article>)}</>}
+ {view==='personal'&&<><p className="hub-helper">Personal accounts are intentionally separated from employee records. This view shows basic account metadata only; job application details have their own restricted tab.</p>{personal.map(p=><article className="admin-person" key={p.id}><div><strong>{p.username}</strong><small>Personal account · Joined {new Date(p.created_at).toLocaleDateString()}</small></div></article>)}{!personal.length&&<p className="hub-empty">No personal accounts found.</p>}</>}
+ {view==='jobs'&&<div className="hub-columns"><form className="hub-form" onSubmit={postJob}><h3>Publish a role</h3><label>Job title<input required value={jobTitle} onChange={e=>setJobTitle(e.target.value)}/></label><label>Description<textarea required rows="5" value={jobBody} onChange={e=>setJobBody(e.target.value)}/></label><button className="hub-button">Publish opening</button></form><div><h3>Current openings</h3>{jobs.map(j=><article className="hub-announcement" key={j.id}><strong>{j.title}</strong><p>{j.description}</p><small>{j.active?'Open':'Closed'}</small></article>)}</div></div>}
+ {view==='applications'&&<><p className="hub-helper">Application records are available only in the administrator review area.</p>{applications.map(a=><article className="application-row" key={a.id}><div><strong>{a.job_openings?.title||'Role removed'} · {a.profiles?.username||'Applicant'}</strong><p>{a.cover_note}</p><small>{a.status} · {new Date(a.created_at).toLocaleString()}</small></div>{a.status==='submitted'&&<div className="application-actions"><button onClick={async()=>{await reviewApplication(a.id,'reviewing');refresh()}}>Mark reviewing</button><button onClick={async()=>{await reviewApplication(a.id,'accepted');refresh()}}>Accept</button><button onClick={async()=>{await reviewApplication(a.id,'declined');refresh()}}>Decline</button></div>}</article>)}</>}
+ </div>
 }
