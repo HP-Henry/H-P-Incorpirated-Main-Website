@@ -2,6 +2,8 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './style.css'
+import './brand-normalizer.js'
+import './workspace-enhancements.js'
 
 const rootElement = document.getElementById('root')
 
@@ -35,9 +37,7 @@ class WebsiteErrorBoundary extends React.Component {
   }
 }
 
-if (!rootElement) {
-  throw new Error('Missing #root element')
-}
+if (!rootElement) throw new Error('Missing #root element')
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
