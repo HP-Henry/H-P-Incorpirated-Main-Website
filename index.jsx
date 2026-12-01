@@ -2,8 +2,8 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './style.css'
-import './brand-normalizer.js'
-import './workspace-enhancements.js'
+
+const rootElement = document.getElementById('root')
 
 class WebsiteErrorBoundary extends React.Component {
   constructor(props) {
@@ -16,16 +16,16 @@ class WebsiteErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error) {
-    console.error('H/P site render error:', error)
+    console.error('H/P website render error:', error)
   }
 
   render() {
     if (this.state.failed) {
       return (
-        <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f4f6fb', color: '#18233b', fontFamily: 'system-ui, sans-serif' }}>
-          <section style={{ maxWidth: 620, margin: 24, padding: 32, background: '#fff', border: '1px solid #e1e6f0', borderRadius: 16 }}>
+        <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f4f6fb', color: '#18233b', fontFamily: 'system-ui, sans-serif', padding: 24 }}>
+          <section style={{ maxWidth: 620, padding: 32, background: '#fff', border: '1px solid #e1e6f0', borderRadius: 16 }}>
             <h1>H/P Incorpirated</h1>
-            <p>The page could not render. Refresh to reload it.</p>
+            <p>The page could not render. Refresh to try again.</p>
             <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 14px', borderRadius: 8, border: 0, background: '#315ee8', color: '#fff', cursor: 'pointer' }}>Refresh</button>
           </section>
         </main>
@@ -35,8 +35,9 @@ class WebsiteErrorBoundary extends React.Component {
   }
 }
 
-const rootElement = document.getElementById('root')
-if (!rootElement) throw new Error('Missing #root element')
+if (!rootElement) {
+  throw new Error('Missing #root element')
+}
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
