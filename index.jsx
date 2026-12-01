@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
 import App from './App.jsx'
 import './site-entry.css'
+import './legacy-site-enhancements.js'
 
 class WebsiteErrorBoundary extends React.Component {
   constructor(props) {
