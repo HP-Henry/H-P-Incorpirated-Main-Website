@@ -2,8 +2,6 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './style.css'
-import './brand-normalizer.js'
-import './workspace-enhancements.js'
 
 const rootElement = document.getElementById('root')
 
@@ -27,7 +25,7 @@ class WebsiteErrorBoundary extends React.Component {
         <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#f4f6fb', color: '#18233b', fontFamily: 'system-ui, sans-serif', padding: 24 }}>
           <section style={{ maxWidth: 620, padding: 32, background: '#fff', border: '1px solid #e1e6f0', borderRadius: 16 }}>
             <h1>H/P Incorpirated</h1>
-            <p>The page could not render. Refresh to try again.</p>
+            <p>The page hit a rendering error. Your saved data and features are unchanged.</p>
             <button type="button" onClick={() => window.location.reload()} style={{ padding: '10px 14px', borderRadius: 8, border: 0, background: '#315ee8', color: '#fff', cursor: 'pointer' }}>Refresh</button>
           </section>
         </main>
@@ -46,3 +44,10 @@ ReactDOM.createRoot(rootElement).render(
     </WebsiteErrorBoundary>
   </React.StrictMode>,
 )
+
+// Keep optional DOM enhancements from preventing the React app from starting.
+// They still run after the first paint, and failures are logged without blanking the site.
+window.setTimeout(() => {
+  import('./brand-normalizer.js').catch((error) => console.error('Brand enhancement failed:', error))
+  import('./workspace-enhancements.js').catch((error) => console.error('Workspace enhancement failed:', error))
+}, 0)
