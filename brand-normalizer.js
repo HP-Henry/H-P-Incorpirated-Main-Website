@@ -1,59 +1,45 @@
 const replacements = [
   [/H\/P\s+Incorporated/gi, 'H/P Incorpirated'],
   [/H\/P\s+Incropirated/gi, 'H/P Incorpirated'],
-  [/\bIncorporated\b/g, 'Incorpirated'],
-  [/\bIncropirated\b/g, 'Incorpirated'],
+  [/\bIncorporated\b/gi, 'Incorpirated'],
+  [/\bIncropirated\b/gi, 'Incorpirated'],
 ]
 
 function rewriteText(value) {
-  let next = value
-  for (const [pattern, replacement] of replacements) next = next.replace(pattern, replacement)
-  return next
-}
-
-function rewriteNode(node) {
-  if (node.nodeType === Node.TEXT_NODE && node.nodeValue) {
-    const next = rewriteText(node.nodeValue)
-    if (next !== node.nodeValue) node.nodeValue = next
-  }
+  return replacements.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), value)
 }
 
 function rewriteTree(root) {
   if (!root) return
-  rewriteNode(root)
-  if (root.nodeType === Node.DOCUMENT_NODE || root.nodeType === Node.ELEMENT_NODE) {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
-    let node = walker.currentNode
-    while (node) {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        for (const attribute of ['title', 'aria-label', 'placeholder', 'alt']) {
-          if (node.hasAttribute?.(attribute)) {
-            const current = node.getAttribute(attribute) || ''
-            const next = rewriteText(current)
-            if (next !== current) node.setAttribute(attribute, next)
-          }
-        }
-      } else rewriteNode(node)
-      node = walker.nextNode()
+  if (root.nodeType === Node.TEXT_NODE && root.nodeValue) {
+    const value = rewriteText(root.nodeValue)
+    if (value !== root.nodeValue) root.nodeValue = value
+  }
+  if (root.nodeType !== Node.DOCUMENT_NODE && root.nodeType !== Node.ELEMENT_NODE) return
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  let node = walker.currentNode
+  while (node) {
+    if (node.nodeType === Node.TEXT_NODE && node.nodeValue) {
+      const value = rewriteText(node.nodeValue)
+      if (value !== node.nodeValue) node.nodeValue = value
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      for (const attribute of ['title', 'aria-label', 'placeholder', 'alt']) {
+        if (!node.hasAttribute(attribute)) continue
+        const current = node.getAttribute(attribute) || ''
+        const value = rewriteText(current)
+        if (value !== current) node.setAttribute(attribute, value)
+      }
     }
+    node = walker.nextNode()
   }
 }
 
 rewriteTree(document)
 if (document.title) document.title = rewriteText(document.title)
-
-const observer = new MutationObserver((mutations) => {
+new MutationObserver((mutations) => {
   for (const mutation of mutations) {
-    if (mutation.target) rewriteTree(mutation.target)
-    for (const node of mutation.addedNodes) rewriteTree(node)
+    rewriteTree(mutation.target)
+    mutation.addedNodes.forEach(rewriteTree)
   }
   if (document.title) document.title = rewriteText(document.title)
-})
-
-observer.observe(document.documentElement, {
-  childList: true,
-  characterData: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['title', 'aria-label', 'placeholder', 'alt'],
-})
+}).observe(document.documentElement, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['title', 'aria-label', 'placeholder', 'alt'] })
