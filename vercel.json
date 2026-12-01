@@ -3,10 +3,11 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "rewrites": [
-    { "source": "/accounts", "destination": "/accounts.html" },
-    { "source": "/employee", "destination": "/employee.html" },
-    { "source": "/about", "destination": "/about.html" },
-    { "source": "/(.*)", "destination": "/index.html" }
+  "routes": [
+    { "handle": "filesystem" },
+    { "src": "^/accounts/?$", "dest": "/accounts.html" },
+    { "src": "^/employee/?$", "dest": "/employee.html" },
+    { "src": "^/about/?$", "dest": "/about.html" },
+    { "src": "/.*", "dest": "/index.html" }
   ]
 }
