@@ -8,6 +8,8 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(process.cwd(), 'index.html'),
+        about: resolve(process.cwd(), 'about.html'),
+        accounts: resolve(process.cwd(), 'accounts.html'),
         employee: resolve(process.cwd(), 'employee.html'),
       },
     },
