@@ -1,8 +1,7 @@
 const replacements = [
-  [/H\/P Incorporated/g, 'H/P Incorpirated'],
-  [/H\/P INCORPORATED/g, 'H/P INCORPIRATED'],
-  [/H\/P incorporated/g, 'H/P Incorpirated'],
-  [/\bIncorporated\b/g, 'Incorpirated'],
+  [/H\/P\s+Incorporated/gi, 'H/P Incropirated'],
+  [/H\/P\s+Incorp(ir)?ated/gi, 'H/P Incropirated'],
+  [/\bIncorporated\b/g, 'Incropirated'],
 ]
 
 function rewriteText(value) {
@@ -19,6 +18,7 @@ function rewriteNode(node) {
 }
 
 function rewriteTree(root) {
+  if (!root) return
   rewriteNode(root)
   if (root.nodeType === Node.DOCUMENT_NODE || root.nodeType === Node.ELEMENT_NODE) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
@@ -26,9 +26,10 @@ function rewriteTree(root) {
     while (node) {
       if (node.nodeType === Node.ELEMENT_NODE) {
         for (const attribute of ['title', 'aria-label', 'placeholder', 'alt']) {
-          if (node.hasAttribute(attribute)) {
-            const next = rewriteText(node.getAttribute(attribute) || '')
-            if (next !== node.getAttribute(attribute)) node.setAttribute(attribute, next)
+          if (node.hasAttribute?.(attribute)) {
+            const current = node.getAttribute(attribute) || ''
+            const next = rewriteText(current)
+            if (next !== current) node.setAttribute(attribute, next)
           }
         }
       } else rewriteNode(node)
@@ -38,20 +39,13 @@ function rewriteTree(root) {
 }
 
 rewriteTree(document)
-document.title = rewriteText(document.title)
+if (document.title) document.title = rewriteText(document.title)
 
 const observer = new MutationObserver((mutations) => {
-  for (const mutation of mutations) {
+  mutations.forEach((mutation) => {
     if (mutation.target) rewriteTree(mutation.target)
-    for (const node of mutation.addedNodes) rewriteTree(node)
-  }
-  document.title = rewriteText(document.title)
+    mutation.addedNodes.forEach(rewriteTree)
+  })
+  if (document.title) document.title = rewriteText(document.title)
 })
-
-observer.observe(document.documentElement, {
-  childList: true,
-  characterData: true,
-  subtree: true,
-  attributes: true,
-  attributeFilter: ['title', 'aria-label', 'placeholder', 'alt'],
-})
+observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true, attributes: true })
