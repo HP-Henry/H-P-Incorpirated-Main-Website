@@ -1,7 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { Analytics } from '@vercel/analytics/react'
-import EmployeeHub from './EmployeeHub.jsx'
+import EmployeeHub from './EmployeeHubFixed.jsx'
 import './employee-hub.css'
 import './brand-normalizer.js'
 
