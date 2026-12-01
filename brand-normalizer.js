@@ -1,7 +1,8 @@
 const replacements = [
-  [/H\/P\s+Incorporated/gi, 'H/P Incropirated'],
-  [/H\/P\s+Incorp(ir)?ated/gi, 'H/P Incropirated'],
-  [/\bIncorporated\b/g, 'Incropirated'],
+  [/H\/P\s+Incorporated/gi, 'H/P Incorpirated'],
+  [/H\/P\s+Incropirated/gi, 'H/P Incorpirated'],
+  [/\bIncorporated\b/g, 'Incorpirated'],
+  [/\bIncropirated\b/g, 'Incorpirated'],
 ]
 
 function rewriteText(value) {
@@ -42,10 +43,17 @@ rewriteTree(document)
 if (document.title) document.title = rewriteText(document.title)
 
 const observer = new MutationObserver((mutations) => {
-  mutations.forEach((mutation) => {
+  for (const mutation of mutations) {
     if (mutation.target) rewriteTree(mutation.target)
-    mutation.addedNodes.forEach(rewriteTree)
-  })
+    for (const node of mutation.addedNodes) rewriteTree(node)
+  }
   if (document.title) document.title = rewriteText(document.title)
 })
-observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true, attributes: true })
+
+observer.observe(document.documentElement, {
+  childList: true,
+  characterData: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['title', 'aria-label', 'placeholder', 'alt'],
+})
