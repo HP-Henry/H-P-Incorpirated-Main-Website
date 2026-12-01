@@ -7,7 +7,9 @@ import './personal-portal.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <PersonalPortal />
-    <Analytics />
+    <>
+      <PersonalPortal />
+      <Analytics />
+    </>
   </React.StrictMode>,
 )

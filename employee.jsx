@@ -6,7 +6,9 @@ import './employee-hub.css'
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <EmployeeHub />
-    <Analytics />
+    <>
+      <EmployeeHub />
+      <Analytics />
+    </>
   </React.StrictMode>,
 )
